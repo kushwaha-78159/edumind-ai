@@ -1,0 +1,213 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+
+enum DocumentStatus {
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum QuestionType {
+  MCQ
+  SUBJECTIVE
+}
+
+enum TaskStatus {
+  PENDING
+  COMPLETED
+}
+
+enum MasteryLevel {
+  NOT_STARTED
+  WEAK
+  LEARNING
+  MASTERED
+}
+
+model User {
+  id              String           @id @default(cuid())
+  name            String
+  email           String           @unique
+  password        String
+  role            UserRole         @default(STUDENT)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  profile         UserProfile?
+  documents       Document[]
+  chatSessions    ChatSession[]
+  quizzes         Quiz[]
+  attempts        QuizAttempt[]
+  studyPlans      StudyPlan[]
+  topicMasteries  TopicMastery[]
+  activities      LearningActivity[]
+}
+
+model UserProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  className      String?
+  board          String?
+  subjects       String[]
+  language       String   @default("en")
+  examDate       DateTime?
+  dailyStudyMins Int      @default(120)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Document {
+  id          String         @id @default(cuid())
+  userId      String
+  title       String
+  fileName    String
+  mimeType    String
+  fileSize    Int
+  filePath    String?
+  extractedText String?      @db.Text
+  status      DocumentStatus @default(PROCESSING)
+  createdAt   DateTime       @default(now())
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chunks      DocumentChunk[]
+  messages    ChatMessage[]
+}
+
+model DocumentChunk {
+  id         String   @id @default(cuid())
+  documentId String
+  content    String   @db.Text
+  pageNumber Int?
+  chunkIndex Int
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([documentId, chunkIndex])
+}
+
+model ChatSession {
+  id        String        @id @default(cuid())
+  userId    String
+  title     String        @default("New conversation")
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  ChatMessage[]
+}
+
+model ChatMessage {
+  id         String      @id @default(cuid())
+  sessionId  String
+  documentId String?
+  role       String
+  content    String      @db.Text
+  citations  Json?
+  createdAt  DateTime    @default(now())
+
+  session    ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  document   Document?   @relation(fields: [documentId], references: [id], onDelete: SetNull)
+}
+
+model Quiz {
+  id          String     @id @default(cuid())
+  userId      String
+  title       String
+  subject     String
+  topic       String
+  difficulty  String
+  createdAt   DateTime   @default(now())
+
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questions   Question[]
+  attempts    QuizAttempt[]
+}
+
+model Question {
+  id            String       @id @default(cuid())
+  quizId        String
+  type          QuestionType @default(MCQ)
+  question      String       @db.Text
+  options       Json?
+  correctAnswer String       @db.Text
+  explanation   String       @db.Text
+  topic         String?
+  quiz          Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+}
+
+model QuizAttempt {
+  id           String   @id @default(cuid())
+  userId       String
+  quizId       String
+  score        Float
+  total        Int
+  correct      Int
+  incorrect    Int
+  answers      Json
+  completedAt  DateTime @default(now())
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quiz         Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+}
+
+model TopicMastery {
+  id          String       @id @default(cuid())
+  userId      String
+  subject     String
+  topic       String
+  mastery     Float        @default(0)
+  level       MasteryLevel @default(NOT_STARTED)
+  attempts    Int          @default(0)
+  mistakes    Int          @default(0)
+  updatedAt   DateTime     @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, subject, topic])
+}
+
+model StudyPlan {
+  id          String      @id @default(cuid())
+  userId      String
+  title       String
+  startDate   DateTime
+  endDate     DateTime
+  createdAt   DateTime    @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks       StudyTask[]
+}
+
+model StudyTask {
+  id          String     @id @default(cuid())
+  planId      String
+  title       String
+  subject     String
+  topic       String
+  scheduledAt DateTime
+  duration    Int
+  status      TaskStatus @default(PENDING)
+
+  plan        StudyPlan  @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+model LearningActivity {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String
+  description String
+  duration    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+}
